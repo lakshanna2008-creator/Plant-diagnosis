@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leaf Doctor — Plant Disease Diagnosis & Advisory</title>
+  <!-- Load TensorFlow.js and Teachable Machine Image Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <style>
+    :root {
+      --primary: #2e7d32;
+      --primary-dark: #1b5e20;
+      --bg: #f4f8f4;
+      --card: #ffffff;
+      --text: #1f2933;
+      --muted: #52606d;
+      --border: #d9e2ec;
+      --warning-bg: #fff8e1;
+      --warning-border: #ffe082;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 20px 16px 40px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    header h1 {
+      margin: 0 0 6px;
+      color: var(--primary-dark);
+      font-size: 1.8rem;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+      margin-bottom: 18px;
+    }
+
+    .upload-area {
+      text-align: center;
+      border: 2px dashed #a5d6a7;
+      border-radius: 12px;
+      padding: 24px 16px;
+      background: #fafdfb;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-block;
+    }
+
+    .btn:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: #e8f5e9;
+      color: var(--primary-dark);
+      border: 1px solid #a5d6a7;
+    }
+
+    .btn-secondary:hover {
+      background: #d7eed9;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    #preview-wrapper {
+      display: none;
+      margin-top: 18px;
+      text-align: center;
+    }
+
+    #leaf-preview {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+    }
+
+    #status-text {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: 12px;
+    }
+
+    #result-card {
+      display: none;
+    }
+
+    .disease-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .disease-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--primary-dark);
+      margin: 0;
+    }
+
+    .confidence-badge {
+      background: #e8f5e9;
+      color: var(--primary-dark);
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .advisory-section {
+      margin-bottom: 14px;
+    }
+
+    .advisory-section h3 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      color: #102a43;
+    }
+
+    .advisory-section p {
+      margin: 0;
+      line-height: 1.55;
+      color: #334e68;
+      font-size: 0.95rem;
+    }
+
+    .low-confidence-alert {
+      display: none;
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+      color: #7c5800;
+    }
+
+    .disclaimer {
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🌿 Plant Leaf Disease Diagnosis</h1>
+      <p>Capture or upload a clear photo of a single leaf to identify disease and get care steps.</p>
+    </header>
+
+    <div class="card">
+      <div class="upload-area">
+        <p style="margin: 0 0 6px; font-weight: 600;">Select or Snap a Leaf Image</p>
+        <p style="margin: 0; font-size: 0.88rem; color: var(--muted);">
+          Use good lighting and center the affected leaf in the frame.
+        </p>
+
+        <div class="btn-group">
+          <!-- Opens rear camera directly on mobile devices -->
+          <label class="btn" for="camera-input">📷 Take Photo</label>
+          <input type="file" id="camera-input" accept="image/*" capture="environment" />
+
+          <!-- Opens photo gallery / file picker -->
+          <label class="btn btn-secondary" for="upload-input">🖼️ Upload Image</label>
+          <input type="file" id="upload-input" accept="image/*" />
+        </div>
+      </div>
+
+      <div id="preview-wrapper">
+        <img id="leaf-preview" alt="Selected plant leaf" />
+      </div>
+
+      <div id="status-text">Loading disease recognition model...</div>
+    </div>
+
+    <div class="card" id="result-card">
+      <div id="low-confidence-alert" class="low-confidence-alert">
+        ⚠️ <strong>Low Confidence Match:</strong> The image is unclear or may not match the trained leaf categories. Try retaking the photo closer to the leaf in bright daylight.
+      </div>
+
+      <div class="disease-header">
+        <h2 class="disease-title" id="predicted-disease">Disease Name</h2>
+        <span class="confidence-badge" id="confidence-score">0% Match</span>
+      </div>
+
+      <div class="advisory-section">
+        <h3>🔍 Visible Symptoms</h3>
+        <p id="symptoms-text"></p>
+      </div>
+
+      <div class="advisory-section">
+        <h3>💊 Recommended Treatment</h3>
+        <p id="treatment-text"></p>
+      </div>
+
+      <div class="advisory-section" style="margin-bottom: 0;">
+        <h3>🛡️ Precautions & Prevention</h3>
+        <p id="precautions-text"></p>
+      </div>
+    </div>
+
+    <p class="disclaimer">
+      <strong>Educational Prototype Disclaimer:</strong> This tool uses image classification for preliminary plant health screening and student project demonstration. Always consult a local agricultural extension officer before applying chemical pesticides or fungicides.
+    </p>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STEP A: PASTE YOUR TEACHABLE MACHINE MODEL LINK BELOW (keep the quotes & slash)
+    // Example: "https://teachablemachine.withgoogle.com/models/AbCdEf123/"
+    // =========================================================================
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/TPBlJRjp6/";
+
+    // =========================================================================
+    // STEP B: EDIT YOUR DISEASE NOTES BELOW
+    // IMPORTANT: The names inside the quotes (e.g. "Tomato Early Blight") MUST
+    // match your exact Class names in Google Teachable Machine!
+    // =========================================================================
+    const DISEASE_ADVISORY = {
+      "Apple Scab": {
+        symptoms: "Olive-green to dark brown velvety spots on leaves and fruit, causing distorted leaves, cracked scabby skin, and premature fruit drop..",
+        treatment: "Remove fallen infected leaves after harvest, Select resistant varieties where available.",
+        precautions: "Prune trees properly to improve air circulation, Remove water stagnation from the orchard."
+      },
+      "Apple Blackrot": {
+        symptoms: "Purple-bordered frogeye leaf spots, sunken reddish-brown bark cankers, and firm brown fruit rot that turns black and shrivels into hard mummies.",
+        treatment: "Prune away dead wood, branch cankers, and shriveled mummy apples, then dispose of them far from the orchard.",
+        precautions: "Removing infected plant material to stop spore spread and applying protective fungicides from bloom or petal fall onward."
+      },
+      "Cedar apple rust": {
+        symptoms: "Bright yellow-orange leaf spots with tiny black dots on the upper surface and tube-like projections underneath, along with orange gelatinous horn-like galls on cedar twigslife cycle.",
+	treatment: "Prune out cedar galls before wet spring weather."
+        precautions: "Prune out cedar galls before wet spring weather."
+      },
+      "Healthy apple": {
+        symptoms: "Healthy green leaves",
+        treatment: "Continue using the appropriate pesticide and fertiliser",
+        precautions: "None required"
+      },
+      "Maize common rust": {
+        symptoms: "Small, elongated, cinnamon-brown powdery pustules scattered on both upper and lower leaf surfaces that rupture the leaf skin and darken as the plant matures..",
+        treatment: "Plant rust-resistant maize hybrids, clear Oxalis weeds and volunteer plants, and maintain good field spacing and drainage to prevent spore buildup.",
+        precautions: "Apply a foliar fungicide such as mancozeb, tebuconazole, or kresoxim-methyl as soon as reddish-brown pustules first appear on the leaves."
+      }
+    };
+
+    // --- No need to edit anything below this line ---
+    let model;
+    const statusText = document.getElementById("status-text");
+    const previewWrapper = document.getElementById("preview-wrapper");
+    const leafPreview = document.getElementById("leaf-preview");
+    const resultCard = document.getElementById("result-card");
+
+    async function loadModel() {
+      try {
+        if (MODEL_URL.includes("PASTE_YOUR_TEACHABLE_MACHINE_LINK_HERE")) {
+          statusText.textContent = "⚠️ Setup needed: Paste your Teachable Machine link into MODEL_URL inside index.html.";
+          return;
+        }
+        const modelURL = MODEL_URL + "model.json";
+        const metadataURL = MODEL_URL + "metadata.json";
+        model = await tmImage.load(modelURL, metadataURL);
+        statusText.textContent = "✅ Model ready. Take or upload a leaf photo to begin.";
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = "❌ Could not load model. Check your internet connection and verify MODEL_URL ends with '/'.";
+      }
+    }
+
+    async function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      if (!model) {
+        alert("The model is not loaded yet. Make sure you pasted your Teachable Machine link in index.html.");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        leafPreview.src = e.target.result;
+        previewWrapper.style.display = "block";
+        statusText.textContent = "Analyzing leaf image...";
+
+        leafPreview.onload = async function () {
+          await predictLeaf();
+        };
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function predictLeaf() {
+      const predictions = await model.predict(leafPreview);
+      // Sort predictions from highest probability to lowest
+      predictions.sort((a, b) => b.probability - a.probability);
+
+      const topMatch = predictions[0];
+      const diseaseName = topMatch.className;
+      const confidencePercent = (topMatch.probability * 100).toFixed(1);
+
+      document.getElementById("predicted-disease").textContent = diseaseName;
+      document.getElementById("confidence-score").textContent = `${confidencePercent}% Match`;
+
+      // Show warning if confidence is below 70%
+      const alertBox = document.getElementById("low-confidence-alert");
+      alertBox.style.display = topMatch.probability < 0.70 ? "block" : "none";
+
+      // Look up matching advisory notes
+      const info = DISEASE_ADVISORY[diseaseName];
+      if (info) {
+        document.getElementById("symptoms-text").textContent = info.symptoms;
+        document.getElementById("treatment-text").textContent = info.treatment;
+        document.getElementById("precautions-text").textContent = info.precautions;
+      } else {
+        document.getElementById("symptoms-text").textContent = "No symptom notes added for '" + diseaseName + "' yet.";
+        document.getElementById("treatment-text").textContent = "Add an entry matching '" + diseaseName + "' inside DISEASE_ADVISORY in index.html.";
+        document.getElementById("precautions-text").textContent = "Keep infected foliage isolated and avoid overhead watering until verified.";
+      }
+
+      resultCard.style.display = "block";
+      statusText.textContent = "✅ Analysis complete.";
+    }
+
+    document.getElementById("camera-input").addEventListener("change", handleImageUpload);
+    document.getElementById("upload-input").addEventListener("change", handleImageUpload);
+
+    loadModel();
+  </script>
+</body>
+</html>
